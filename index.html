@@ -1446,6 +1446,31 @@ textarea {
         selAlgo = el.dataset.algo;
       }
 
+      function updateQueryPoint(results) {
+        if (results.length > 0) {
+          let sx = 0,
+            sy = 0,
+            sw = 0;
+          for (let i = 0; i < Math.min(3, results.length); i++) {
+            const pt = pcaPoints.find(
+              (p) => p.item.id === results[i].id,
+            );
+            if (pt) {
+              const w = 1 / (i + 1);
+              sx += pt.x * w;
+              sy += pt.y * w;
+              sw += w;
+            }
+          }
+          if (sw > 0)
+            queryPt = {
+              x: sx / sw + (Math.random() - 0.5) * 0.015,
+              y: sy / sw + (Math.random() - 0.5) * 0.015,
+            };
+        }
+
+      }
+
       async function runSearch() {
         const text = document.getElementById("qInput").value.trim();
         if (!text) return;
@@ -1463,27 +1488,7 @@ textarea {
             us < 1000 ? us + " μs" : (us / 1000).toFixed(2) + " ms";
           document.getElementById("latSub").textContent =
             selAlgo.toUpperCase() + "  ·  " + metric + "  ·  k=" + k;
-          if (searchResults.length > 0) {
-            let sx = 0,
-              sy = 0,
-              sw = 0;
-            for (let i = 0; i < Math.min(3, searchResults.length); i++) {
-              const pt = pcaPoints.find(
-                (p) => p.item.id === searchResults[i].id,
-              );
-              if (pt) {
-                const w = 1 / (i + 1);
-                sx += pt.x * w;
-                sy += pt.y * w;
-                sw += w;
-              }
-            }
-            if (sw > 0)
-              queryPt = {
-                x: sx / sw + (Math.random() - 0.5) * 0.015,
-                y: sy / sw + (Math.random() - 0.5) * 0.015,
-              };
-          }
+          updateQueryPoint(searchResults);
           renderResults(searchResults);
           drawVecChart(emb);
         } catch (_) {
@@ -1824,31 +1829,7 @@ textarea {
               )
                 .then((res2) => res2.json())
                 .then((data2) => {
-                  if (data2.results && data2.results.length > 0) {
-                    let sx = 0,
-                      sy = 0,
-                      sw = 0;
-                    for (
-                      let i = 0;
-                      i < Math.min(3, data2.results.length);
-                      i++
-                    ) {
-                      const pt = pcaPoints.find(
-                        (p) => p.item.id === data2.results[i].id,
-                      );
-                      if (pt) {
-                        const w = 1 / (i + 1);
-                        sx += pt.x * w;
-                        sy += pt.y * w;
-                        sw += w;
-                      }
-                    }
-                    if (sw > 0)
-                      queryPt = {
-                        x: sx / sw + (Math.random() - 0.5) * 0.015,
-                        y: sy / sw + (Math.random() - 0.5) * 0.015,
-                      };
-                  }
+                  updateQueryPoint(data2.results || []);
                 })
                 .catch(() => {});
             }
