@@ -287,23 +287,35 @@ int main() {
     cors(res);
     res.status = 204;
   });
-  svr.Get("/search", [&](const httplib::Request &req, httplib::Response &res) {
-    cors(res);
-    auto q = parseVec(req.get_param_value("v"));
+  const auto parseVectorQuery = [](const httplib::Request &req, httplib::Response &res,
+                                   vector<float> &q, int &k, string &metric) {
+    q = parseVec(req.get_param_value("v"));
     if ((int)q.size() != DIMS) {
-      res.set_content("{\"error\":\"need " + to_string(DIMS) +
-                          "D vector\"}",
+      res.set_content("{\"error\":\"need " + to_string(DIMS) + "D vector\"}",
                       "application/json");
-      return;
+      return false;
     }
-    int k = 5;
     try {
       k = stoi(req.get_param_value("k"));
     } catch (...) {
     }
-    auto metric = req.get_param_value("metric");
+    metric = req.get_param_value("metric");
     if (metric.empty())
       metric = "cosine";
+    return true;
+  };
+  const auto vectorRoute = [&](auto handler) {
+    return [&, handler](const httplib::Request &req, httplib::Response &res) {
+      cors(res);
+      vector<float> q;
+      int k = 5;
+      string metric;
+      if (parseVectorQuery(req, res, q, k, metric))
+        handler(req, res, q, k, metric);
+    };
+  };
+  svr.Get("/search", vectorRoute([&](const httplib::Request &req, httplib::Response &res,
+                                      const vector<float> &q, int k, const string &metric) {
     auto algo = req.get_param_value("algo");
     if (algo.empty())
       algo = "hnsw";
@@ -322,7 +334,7 @@ int main() {
     ss << "],\"latencyUs\":" << out.us << ",\"algo\":" << jS(out.algo)
        << ",\"metric\":" << jS(out.metric) << '}';
     res.set_content(ss.str(), "application/json");
-  });
+  }));
   svr.Post("/insert", [&](const httplib::Request &req, httplib::Response &res) {
     cors(res);
     string meta, cat;
@@ -358,30 +370,14 @@ int main() {
     ss << ']';
     res.set_content(ss.str(), "application/json");
   });
-  svr.Get("/benchmark",
-          [&](const httplib::Request &req, httplib::Response &res) {
-            cors(res);
-            auto q = parseVec(req.get_param_value("v"));
-            if ((int)q.size() != DIMS) {
-              res.set_content("{\"error\":\"need " + to_string(DIMS) +
-                                  "D vector\"}",
-                              "application/json");
-              return;
-            }
-            int k = 5;
-            try {
-              k = stoi(req.get_param_value("k"));
-            } catch (...) {
-            }
-            auto metric = req.get_param_value("metric");
-            if (metric.empty())
-              metric = "cosine";
-            auto b = db.benchmark(q, k, metric);
-            ostringstream ss;
-            ss << "{\"bruteforceUs\":" << b.bfUs << ",\"kdtreeUs\":" << b.kdUs
-               << ",\"hnswUs\":" << b.hnswUs << ",\"itemCount\":" << b.n << '}';
-            res.set_content(ss.str(), "application/json");
-          });
+  svr.Get("/benchmark", vectorRoute([&](const httplib::Request &, httplib::Response &res,
+                                      const vector<float> &q, int k, const string &metric) {
+    auto b = db.benchmark(q, k, metric);
+    ostringstream ss;
+    ss << "{\"bruteforceUs\":" << b.bfUs << ",\"kdtreeUs\":" << b.kdUs
+       << ",\"hnswUs\":" << b.hnswUs << ",\"itemCount\":" << b.n << '}';
+    res.set_content(ss.str(), "application/json");
+  }));
   svr.Get("/hnsw-info", [&](const httplib::Request &, httplib::Response &res) {
     cors(res);
     auto gi = db.hnswInfo();
@@ -485,49 +481,55 @@ int main() {
     ss << ']';
     res.set_content(ss.str(), "application/json");
   });
-  svr.Post("/doc/search", [&](const httplib::Request &req,
-                              httplib::Response &res) {
-    cors(res);
-    auto question = extractStr(req.body, "question");
-    int k = extractInt(req.body, "k", 3);
+  const auto retrieveDocuments = [&](const string &question, int k, httplib::Response &res,
+                                     vector<pair<float, DocItem>> &hits) {
     if (question.empty()) {
       res.set_content("{\"error\":\"need question\"}", "application/json");
-      return;
+      return false;
     }
-    auto qEmb = ollama.embed(question);
-    if (qEmb.empty()) {
+    auto embedding = ollama.embed(question);
+    if (embedding.empty()) {
       res.set_content("{\"error\":\"Ollama unavailable\"}", "application/json");
-      return;
+      return false;
     }
-    auto hits = docDB.search(qEmb, k);
-    ostringstream ss;
-    ss << "{\"contexts\":[";
+    hits = docDB.search(embedding, k);
+    return true;
+  };
+
+  const auto writeContexts = [](ostringstream &ss, const vector<pair<float, DocItem>> &hits,
+                                bool includeText) {
+    ss << '[';
     for (size_t i = 0; i < hits.size(); i++) {
       if (i)
         ss << ',';
-      ss << "{\"id\":" << hits[i].second.id
-         << ",\"title\":" << jS(hits[i].second.title)
-         << ",\"distance\":" << fixed << setprecision(4)
-         << hits[i].first << '}';
+      const auto &hit = hits[i];
+      ss << "{\"id\":" << hit.second.id << ",\"title\":" << jS(hit.second.title);
+      if (includeText)
+        ss << ",\"text\":" << jS(hit.second.text);
+      ss << ",\"distance\":" << fixed << setprecision(4) << hit.first << '}';
     }
-    ss << "]}";
+    ss << ']';
+  };
+  const auto documentRoute = [&](auto handler) {
+    return [&, handler](const httplib::Request &req, httplib::Response &res) {
+      cors(res);
+      auto question = extractStr(req.body, "question");
+      const int k = extractInt(req.body, "k", 3);
+      vector<pair<float, DocItem>> hits;
+      if (retrieveDocuments(question, k, res, hits))
+        handler(res, question, hits);
+    };
+  };
+  svr.Post("/doc/search", documentRoute([&](httplib::Response &res, const string &,
+                                             const vector<pair<float, DocItem>> &hits) {
+    ostringstream ss;
+    ss << "{\"contexts\":";
+    writeContexts(ss, hits, false);
+    ss << '}';
     res.set_content(ss.str(), "application/json");
-  });
-  svr.Post("/doc/ask", [&](const httplib::Request &req,
-                           httplib::Response &res) {
-    cors(res);
-    auto question = extractStr(req.body, "question");
-    int k = extractInt(req.body, "k", 3);
-    if (question.empty()) {
-      res.set_content("{\"error\":\"need question\"}", "application/json");
-      return;
-    }
-    auto qEmb = ollama.embed(question);
-    if (qEmb.empty()) {
-      res.set_content("{\"error\":\"Ollama unavailable\"}", "application/json");
-      return;
-    }
-    auto hits = docDB.search(qEmb, k);
+  }));
+  svr.Post("/doc/ask", documentRoute([&](httplib::Response &res, const string &question,
+                                             const vector<pair<float, DocItem>> &hits) {
     ostringstream ctx;
     for (int i = 0; i < (int)hits.size(); i++) {
       ctx << "[" << (i + 1) << "] " << hits[i].second.title << ":\n"
@@ -547,19 +549,11 @@ int main() {
     auto answer = ollama.generate(prompt);
     ostringstream ss;
     ss << "{\"answer\":" << jS(answer) << ",\"model\":" << jS(ollama.genModel)
-       << ",\"contexts\":[";
-    for (size_t i = 0; i < hits.size(); i++) {
-      if (i)
-        ss << ',';
-      ss << "{\"id\":" << hits[i].second.id
-         << ",\"title\":" << jS(hits[i].second.title)
-         << ",\"text\":" << jS(hits[i].second.text)
-         << ",\"distance\":" << fixed << setprecision(4)
-         << hits[i].first << '}';
-    }
-    ss << "],\"docCount\":" << docDB.size() << '}';
+       << ",\"contexts\":";
+    writeContexts(ss, hits, true);
+    ss << ",\"docCount\":" << docDB.size() << '}';
     res.set_content(ss.str(), "application/json");
-  });
+  }));
   svr.Get("/status", [&](const httplib::Request &, httplib::Response &res) {
     cors(res);
     bool up = ollama.isAvailable();
