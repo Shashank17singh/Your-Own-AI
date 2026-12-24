@@ -6,6 +6,12 @@ A fully working vector database with HNSW, KD-Tree, and Brute Force search, plus
 
 ---
 
+## Verified scope and validation
+
+- **Functional / data scope:** Implements **three search methods** (HNSW, KD-tree and brute force) and a built-in comparison endpoint; see [the C++ server](src/main.cpp) and [vector engine](include/vector_engine.h).
+- **Automated validation:** 1 CTest target passed (the vector-engine assertion suite, not one individual assertion) ([GitHub Actions run, 2026-12-18](https://github.com/Shashank17singh/Your-Own-AI/actions/runs/50376192049), commit `0f632a1`). No measured statement or branch coverage percentage was verified.
+- **Measurement limits:** The benchmark endpoint measures retrieval at runtime. No saved, reproducible latency/throughput result or fixed vector corpus was found, so no microsecond or production-scale claim is made.
+
 ## Overview
 
 Your Own AI is a lightweight C++ vector database built from scratch to benchmark nearest neighbor search structures and power an offline Retrieval-Augmented Generation (RAG) pipeline. The database implements Hierarchical Navigable Small World (HNSW) graphs, spatial KD-Trees, and linear Brute-Force scanning across Cosine, Euclidean, and Manhattan distance metrics.
@@ -214,7 +220,7 @@ docker run -p 8080:8080 your-own-ai
 ## Operational Considerations & Limitations
 
 - **High-Dimensional Index Selection**: Spatial KD-Trees are optimal for low-dimensional coordinates ($d \le 20$), whereas Hierarchical Navigable Small World (HNSW) graphs are the recommended indexing structure for high-dimensional 768D text embeddings.
-- **Persistence & Checkpointing**: Vector indices operate in-memory for microsecond-latency nearest-neighbor retrieval; snapshot checkpointing should be scheduled for durability across process restarts.
+- **Persistence & Checkpointing**: Vector indices operate in memory for nearest-neighbor retrieval; snapshot checkpointing should be scheduled for durability across process restarts.
 
 ---
 
