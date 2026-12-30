@@ -1,8 +1,19 @@
-# Your Own AI
+<div align="center">
 
-A fully working vector database with HNSW, KD-Tree, and Brute Force search, plus a local RAG pipeline powered by Ollama.
+# Your-Own-AI (VectorDB) - Building a Vector Database in C++
 
-![Your Own AI System Architecture](Your-Own-AI.png)
+**A fully working vector database with HNSW, KD-Tree, and Brute Force search, plus a local RAG pipeline powered by Ollama**
+
+![C++17](https://img.shields.io/badge/C%2B%2B17-Backend-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)
+![Ollama](https://img.shields.io/badge/Ollama-Local%20LLM-000000?style=for-the-badge&logo=ollama&logoColor=white)
+![HNSW](https://img.shields.io/badge/HNSW-Vector%20Search-4B8BBE?style=for-the-badge&logoColor=white)
+![REST](https://img.shields.io/badge/REST-API-6A5ACD?style=for-the-badge&logoColor=white)
+
+</div>
+
+---
+
+![Your Own AI System Architecture](Your-Own-AI.jpg)
 
 ---
 
